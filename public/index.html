@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TypeAlong — digite junto com vídeos do YouTube</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#E8EDF2;--panel:#F8FAFC;--ink:#16212C;--mute:#8896A6;--blue:#2646F5;--bad:#D1245B;--badbg:#FADCE6;--line:#CBD4DE}
+@media (prefers-color-scheme:dark){:root{--bg:#10171F;--panel:#18222D;--ink:#E7EDF3;--mute:#6C7C8D;--blue:#7C93FF;--bad:#FF6B97;--badbg:#4A2233;--line:#2A3745}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 "Bricolage Grotesque",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;padding:16px 24px;border-bottom:1px solid var(--line)}
+.brand{font-weight:700;font-size:20px;letter-spacing:-.01em}
+form{display:flex;flex:1;min-width:280px;gap:8px}
+input[type=url]{flex:1;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
+select,button{font:inherit;padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+button.go{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700;cursor:pointer}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+main{max-width:1000px;margin:0 auto;padding:24px}
+.stage{display:grid;grid-template-columns:1fr 220px;gap:24px;align-items:start}
+@media(max-width:760px){.stage{grid-template-columns:1fr}}
+.video{aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden}
+.video iframe,.video>div{width:100%;height:100%}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(min-width:761px){.stats{grid-template-columns:1fr}}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.stat b{display:block;font-size:34px;line-height:1.1;font-variant-numeric:tabular-nums}
+.stat span{color:var(--mute);font-size:14px}
+.opts{margin-top:12px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.typing{margin-top:24px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:24px 28px;cursor:text;min-height:260px}
+.row{font:400 22px/1.6 "JetBrains Mono",ui-monospace,monospace;overflow-wrap:anywhere}
+.past{color:var(--mute);opacity:.6;font-size:16px}
+.next{color:var(--mute);font-size:16px}
+.now{font-size:28px;margin:8px 0 12px;color:var(--mute)}
+.now .ok{color:var(--ink)}
+.now .err{color:var(--bad);background:var(--badbg);border-radius:3px}
+.now .cur{box-shadow:-2px 0 0 var(--blue)}
+.tr{font:500 17px/1.5 "Bricolage Grotesque",sans-serif;color:var(--blue);min-height:1.5em;margin:0 0 12px}
+.hint{color:var(--mute);font-size:15px;font-family:"Bricolage Grotesque",sans-serif}
+#msg{margin:12px 0 0;min-height:1.5em;color:var(--bad)}
+#cap{position:fixed;opacity:0;pointer-events:none;left:-999px}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">TypeAlong</span>
+  <form id="f">
+    <input type="url" id="url" placeholder="Cole o link do vídeo do YouTube" required aria-label="Link do vídeo">
+    <select id="lang" aria-label="Idioma das legendas">
+      <option value="">Idioma original</option><option value="pt">Português</option>
+      <option value="it">Italiano</option><option value="en">Inglês</option><option value="es">Espanhol</option>
+    </select>
+    <button class="go">Carregar</button>
+  </form>
+</header>
+<main>
+  <p id="msg" role="status"></p>
+  <div class="stage">
+    <div class="video"><div id="player"></div></div>
+    <aside>
+      <div class="stats">
+        <div class="stat"><b id="wpm">0</b><span>palavras por minuto</span></div>
+        <div class="stat"><b id="acc">100%</b><span>precisão</span></div>
+        <div class="stat"><b id="ln">0/0</b><span>linha</span></div>
+      </div>
+      <div class="opts">
+        <label><input type="checkbox" id="lax" checked> Ignorar maiúsculas e acentos</label>
+        <label><input type="checkbox" id="trc" checked> Mostrar tradução em português</label>
+        <label>Velocidade
+          <select id="rate"><option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1" selected>1×</option></select>
+        </label>
+      </div>
+    </aside>
+  </div>
+  <section class="typing" id="box" aria-label="Área de digitação">
+    <div class="row past" id="p"></div>
+    <div class="row now" id="n"><span class="hint">Cole um link acima para começar. O vídeo toca uma frase por vez e só avança quando você digitar a frase certa.</span></div>
+    <div class="tr" id="tr"></div>
+    <div class="row next" id="x1"></div><div class="row next" id="x2"></div>
+  </section>
+  <input id="cap" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Digite aqui">
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let srcLang = 'it', player, lines = [], idx = -1, good = 0, bad = 0, activeMs = 0, started = false, prevLen = 0, lastTick = 0, seekAt = 0, finished = false;
+
+const lax = () => $('lax').checked;
+const norm = c => lax() ? c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase() : c;
+const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const say = t => $('msg').textContent = t;
+
+function videoId(u) {
+  try {
+    const x = new URL(u);
+    if (x.hostname === 'youtu.be') return x.pathname.slice(1, 12);
+    if (x.searchParams.get('v')) return x.searchParams.get('v');
+    const m = x.pathname.match(/\/(embed|shorts|live)\/([\w-]{11})/);
+    return m ? m[2] : null;
+  } catch { return null; }
+}
+
+// Junta os trechos de legenda em frases (pontuação, tamanho máximo ou pausa longa)
+function toSentences(cues) {
+  const out = []; let buf = null;
+  cues.forEach((c, i) => {
+    const cend = c.start + c.dur;
+    if (!buf) buf = { start: c.start, text: c.text, end: cend };
+    else { buf.text += ' ' + c.text; buf.end = cend; }
+    const next = cues[i + 1];
+    const endsSentence = /[.!?…]["')\]]?$/.test(c.text) && buf.text.length >= 20;
+    if (endsSentence || buf.text.length >= 110 || !next || next.start - cend > 1.5) { out.push(buf); buf = null; }
+  });
+  return out.map((s, i) => ({ ...s, end: Math.max(s.start + 0.8, Math.min(s.end, out[i + 1] ? out[i + 1].start : s.end)) }));
+}
+
+// API do YouTube
+const apiReady = new Promise(r => {
+  window.onYouTubeIframeAPIReady = r;
+  const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.append(s);
+});
+
+$('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const id = videoId($('url').value.trim());
+  if (!id) return say('Link inválido. Use um endereço como youtube.com/watch?v=… ou youtu.be/…');
+  say('Buscando legendas…');
+  try {
+    const r = await fetch(`/api/captions?v=${id}&lang=${$('lang').value}`);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    lines = toSentences(d.lines);
+    srcLang = (d.lang || $('lang').value || 'it').slice(0, 2);
+    if (d.tr) {   // junta as legendas em português que caem dentro de cada frase
+      lines.forEach(l => {
+        l.pt = d.tr.filter(c => c.start >= l.start - 0.3 && c.start < l.end).map(c => c.text).join(' ') || '';
+      });
+    }
+    if (!lines.length) throw new Error('As legendas estão vazias.');
+  } catch (err) { return say(err.message || 'Não foi possível carregar as legendas.'); }
+  say('');
+  await apiReady;
+  good = bad = activeMs = 0; started = false; finished = false;
+  if (player) { player.loadVideoById({ videoId: id, startSeconds: lines[0].start }); setLine(0, false); }
+  else player = new YT.Player('player', { videoId: id, width: '100%', height: '100%',
+    playerVars: { playsinline: 1, cc_load_policy: 0, rel: 0 },
+    events: { onReady: () => { player.setPlaybackRate(+$('rate').value); setLine(0, true); } } });
+  $('cap').focus();
+});
+
+$('rate').onchange = () => player && player.setPlaybackRate(+$('rate').value);
+$('box').onclick = () => $('cap').focus();
+
+function seek(t) { player.seekTo(t, true); player.playVideo(); seekAt = performance.now(); }
+
+function setLine(i, doSeek) {
+  idx = i; $('cap').value = ''; prevLen = 0; seekAt = performance.now();
+  if (doSeek) seek(lines[i].start);
+  render(); stats(); showTr();
+}
+
+const trCache = {};
+async function showTr() {
+  const box = $('tr'), l = lines[idx];
+  box.textContent = '';
+  if (!l || !$('trc').checked || srcLang === 'pt') return;
+  if (l.pt) return void (box.textContent = l.pt);
+  if (trCache[l.text]) box.textContent = trCache[l.text];
+  for (const i of [idx, idx + 1]) {                    // traduz a atual e adianta a próxima
+    const s = lines[i]; if (!s || s.pt || trCache[s.text] !== undefined) continue;
+    trCache[s.text] = '';
+    try {
+      const r = await fetch(`/api/translate?from=${srcLang}&q=${encodeURIComponent(s.text)}`);
+      trCache[s.text] = (await r.json()).text;
+    } catch { delete trCache[s.text]; }
+    if (i === idx && lines[idx] === l) box.textContent = trCache[s.text] || '';
+  }
+}
+$('trc').onchange = showTr;
+
+function render() {
+  const cur = lines[idx], typed = $('cap').value;
+  $('p').textContent = idx > 0 ? lines[idx - 1].text : '';
+  $('x1').textContent = lines[idx + 1]?.text || '';
+  $('x2').textContent = lines[idx + 2]?.text || '';
+  if (!cur) return;
+  let h = '';
+  [...cur.text].forEach((c, i) => {
+    let cls = '';
+    if (i < typed.length) cls = norm(typed[i]) === norm(c) ? 'ok' : 'err';
+    else if (i === typed.length) cls = 'cur';
+    h += `<span class="${cls}">${esc(c)}</span>`;
+  });
+  $('n').innerHTML = h;
+}
+
+$('cap').addEventListener('input', () => {
+  const cur = lines[idx]; if (!cur || finished) return;
+  let v = $('cap').value;
+  if (v.length > cur.text.length) v = $('cap').value = v.slice(0, cur.text.length);
+  for (let i = prevLen; i < v.length; i++) {           // só conta caracteres novos
+    started = true;
+    norm(v[i]) === norm(cur.text[i]) ? good++ : bad++;
+  }
+  prevLen = v.length;
+  render(); stats();
+  // frase completa e correta: vai para a próxima
+  if (v.length === cur.text.length && [...v].every((c, i) => norm(c) === norm(cur.text[i]))) {
+    const at = idx;
+    setTimeout(() => { if (idx === at) next(); }, 200);
+  }
+});
+
+function next() {
+  if (idx + 1 < lines.length) return setLine(idx + 1, true);
+  finished = true; player.pauseVideo(); stats();
+  $('n').innerHTML = `<span class="hint">Vídeo concluído! ${$('wpm').textContent} palavras por minuto, ${$('acc').textContent} de precisão. Cole outro link para continuar.</span>`;
+}
+
+function stats() {
+  const min = activeMs / 60000;
+  $('wpm').textContent = min > 0.02 ? Math.round(good / 5 / min) : 0;
+  $('acc').textContent = (good + bad ? Math.round(100 * good / (good + bad)) : 100) + '%';
+  $('ln').textContent = `${Math.max(idx + 1, 0)}/${lines.length}`;
+}
+
+// Toca só a frase atual: ao chegar no fim, volta ao início dela até você terminar de digitar
+setInterval(() => {
+  if (!player || !player.getCurrentTime || !lines.length || idx < 0 || finished) return;
+  const now = performance.now(), dt = now - lastTick; lastTick = now;
+  const l = lines[idx], t = player.getCurrentTime();
+  if (now - seekAt > 700 && (t >= l.end - 0.05 || t < l.start - 1)) seek(l.start);
+  if (started && player.getPlayerState() === 1) { activeMs += Math.min(dt, 500); stats(); }
+}, 60);
+</script>
+</body>
+</html>
