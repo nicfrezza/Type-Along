@@ -129,7 +129,7 @@ $('f').addEventListener('submit', async e => {
   try {
     const r = await fetch(`/api/captions?v=${id}&lang=${$('lang').value}`);
     const d = await r.json();
-    if (!r.ok) throw new Error(d.error);
+    if (!r.ok) throw new Error(d.error + (d.detail ? ' Detalhe: ' + d.detail : ''));
     lines = toSentences(d.lines);
     srcLang = (d.lang || $('lang').value || 'it').slice(0, 2);
     if (d.tr) {   // junta as legendas em português que caem dentro de cada frase
