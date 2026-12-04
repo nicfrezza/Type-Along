@@ -25,12 +25,14 @@ function normalize(raw) {
 app.get('/api/captions', async (req, res) => {
   const { v, lang } = req.query;
   if (!/^[\w-]{11}$/.test(v || '')) return res.status(400).json({ error: 'ID de vídeo inválido.' });
-  let raw;
+  let raw, firstErr;
   try {
     try { raw = await YoutubeTranscript.fetchTranscript(v, lang ? { lang } : {}); }
-    catch { raw = await YoutubeTranscript.fetchTranscript(v); } // idioma pedido indisponível: usa o padrão
-  } catch {
-    return res.status(404).json({ error: 'Este vídeo não tem legendas disponíveis (ou o YouTube bloqueou a consulta).' });
+    catch (e) { firstErr = e; raw = await YoutubeTranscript.fetchTranscript(v); } // idioma pedido indisponível: usa o padrão
+  } catch (e) {
+    const detail = String(e?.message || e).slice(0, 300);
+    console.error('[captions]', v, '| 1º erro:', firstErr?.message, '| 2º erro:', detail);
+    return res.status(404).json({ error: 'Não foi possível obter as legendas.', detail });
   }
   const out = { lang: raw[0]?.lang || lang || null, lines: normalize(raw), tr: null };
 
