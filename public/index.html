@@ -6,86 +6,61 @@
 <title>TypeAlong — digite junto com vídeos do YouTube</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
 <style>
-:root{--bg:#E8EDF2;--panel:#F8FAFC;--ink:#16212C;--mute:#8896A6;--blue:#2646F5;--bad:#D1245B;--badbg:#FADCE6;--line:#CBD4DE}
-@media (prefers-color-scheme:dark){:root{--bg:#10171F;--panel:#18222D;--ink:#E7EDF3;--mute:#6C7C8D;--blue:#7C93FF;--bad:#FF6B97;--badbg:#4A2233;--line:#2A3745}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 "Bricolage Grotesque",system-ui,sans-serif}
-header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;padding:16px 24px;border-bottom:1px solid var(--line)}
-.brand{font-weight:700;font-size:20px;letter-spacing:-.01em}
-form{display:flex;flex:1;min-width:280px;gap:8px}
-input[type=url]{flex:1;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
-select,button{font:inherit;padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
-button.go{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700;cursor:pointer}
-:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-main{max-width:1000px;margin:0 auto;padding:24px}
-.file{padding:10px 14px;border:1px dashed var(--line);border-radius:8px;background:var(--panel);cursor:pointer;font-size:14px;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.file:hover{border-color:var(--blue)}
-.acct{font-weight:700}
-.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:8px;opacity:0;pointer-events:none;transition:.2s;z-index:9;max-width:90vw}
-.toast.on{opacity:1;transform:translate(-50%,0)}
-.skip{margin-top:4px;width:100%;font-size:14px;cursor:pointer}
-dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:20px 24px;width:min(560px,94vw);max-height:86vh;overflow:auto}
-dialog::backdrop{background:rgba(0,0,0,.45)}
-.phead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
-.phead button{padding:4px 12px;font-size:20px;line-height:1}
-dialog input[type=email],dialog input[type=password]{width:100%;padding:10px 14px;margin:0 0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
-.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
-.btns button,.tabs button{cursor:pointer}
-.tabs{display:flex;gap:8px;margin:8px 0 12px}
-.tabs button.on{background:var(--blue);border-color:var(--blue);color:#fff}
-.item{border-top:1px solid var(--line);padding:10px 0;display:flex;gap:12px;justify-content:space-between;align-items:flex-start}
-.item small{display:block;color:var(--mute);font-size:13px}
-.item button{padding:4px 12px;font-size:14px;white-space:nowrap}
-.perr{color:var(--bad);min-height:1.4em;margin:6px 0 0;font-size:14px}
-.stage{display:grid;grid-template-columns:1fr 220px;gap:24px;align-items:start}
-@media(max-width:760px){.stage{grid-template-columns:1fr}}
-.video{aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden}
+.tool{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px;margin-bottom:20px}
+.tool input[type=url]{flex:1;min-width:240px}
+.file{padding:10px 14px;border:1px dashed var(--line);border-radius:10px;cursor:pointer;font-size:14px;color:var(--mute);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file:hover{border-color:var(--brand);color:var(--ink)}
+#msg{margin:0 0 14px;min-height:1.4em;color:var(--bad)}
+.stage{display:grid;grid-template-columns:1fr 270px;gap:20px;align-items:start}
+@media(max-width:800px){.stage{grid-template-columns:1fr}}
+.video{aspect-ratio:16/9;background:#000;border-radius:var(--r);overflow:hidden;box-shadow:var(--sh)}
 .video iframe,.video>div{width:100%;height:100%}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-@media(min-width:761px){.stats{grid-template-columns:1fr}}
-.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
-.stat b{display:block;font-size:34px;line-height:1.1;font-variant-numeric:tabular-nums}
-.stat span{color:var(--mute);font-size:14px}
-.opts{margin-top:12px;display:flex;flex-direction:column;gap:8px;font-size:14px}
-.typing{margin-top:24px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:24px 28px;cursor:text;min-height:260px}
+.side{padding:18px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+.stat b{display:block;font-size:30px;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.stat span{color:var(--mute);font-size:12px}
+.opts{display:flex;flex-direction:column;gap:10px;font-size:14px;border-top:1px solid var(--line);padding-top:14px}
+.opts label{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.skip{margin-top:14px;width:100%;font-size:14px}
+.typing{margin-top:20px;padding:26px 30px;cursor:text;min-height:260px}
 .row{font:400 22px/1.6 "JetBrains Mono",ui-monospace,monospace;overflow-wrap:anywhere}
 .past{color:var(--mute);opacity:.6;font-size:16px}
 .next{color:var(--mute);font-size:16px}
-.now{font-size:28px;margin:8px 0 12px;color:var(--mute)}
+.now{font-size:28px;margin:8px 0 10px;color:var(--mute)}
 .now .ok{color:var(--ink)}
 .now .err{color:var(--bad);background:var(--badbg);border-radius:3px}
-.now .cur{box-shadow:-2px 0 0 var(--blue)}
-.tr{font:500 17px/1.5 "Bricolage Grotesque",sans-serif;color:var(--blue);min-height:1.5em;margin:0 0 12px}
+.now .cur{box-shadow:-2px 0 0 var(--brand)}
+.tr{font:500 17px/1.5 "Bricolage Grotesque",sans-serif;color:var(--brand);min-height:1.5em;margin:0 0 12px}
 .hint{color:var(--mute);font-size:15px;font-family:"Bricolage Grotesque",sans-serif}
-#msg{margin:12px 0 0;min-height:1.5em;color:var(--bad)}
 #cap{position:fixed;opacity:0;pointer-events:none;left:-999px}
 </style>
 </head>
 <body>
-<header>
-  <span class="brand">TypeAlong</span>
-  <form id="f">
+<header class="top">
+  <a class="logo" href="/"><i></i>TypeAlong</a>
+  <nav><a href="/" class="on">Praticar</a><a href="profile.html" id="acct">Entrar</a></nav>
+</header>
+<main class="wrap">
+  <form id="f" class="card tool">
     <input type="url" id="url" placeholder="Cole o link do vídeo do YouTube" required aria-label="Link do vídeo">
     <select id="lang" aria-label="Idioma das legendas">
-      <option value="">Idioma original</option><option value="pt">Português</option>
-      <option value="it">Italiano</option><option value="en">Inglês</option><option value="es">Espanhol</option>
+      <option value="">Idioma original</option><option value="pt">Português</option><option value="it">Italiano</option>
+      <option value="en">Inglês</option><option value="es">Espanhol</option>
     </select>
     <label class="file" title="Opcional: use sua própria legenda em vez de buscar no YouTube"><span id="fname">Legenda .srt/.vtt (opcional)</span><input type="file" id="sub" accept=".srt,.vtt,.txt" hidden></label>
-    <label class="file" title="Opcional: legenda em português para mostrar como tradução (alinhada pelos tempos)"><span id="fname2">Tradução em português .srt/.vtt (opcional)</span><input type="file" id="sub2" accept=".srt,.vtt,.txt" hidden></label>
-    <button class="go">Carregar</button>
-    <button type="button" id="acct" class="acct">Entrar</button>
+    <label class="file" title="Opcional: legenda em português para mostrar como tradução"><span id="fname2">Tradução em português (opcional)</span><input type="file" id="sub2" accept=".srt,.vtt,.txt" hidden></label>
+    <button class="primary">Carregar</button>
   </form>
-</header>
-<main>
   <p id="msg" role="status"></p>
   <div class="stage">
     <div class="video"><div id="player"></div></div>
-    <aside>
+    <aside class="card side">
       <div class="stats">
-        <div class="stat"><b id="wpm">0</b><span>palavras por minuto</span></div>
+        <div class="stat"><b id="wpm">0</b><span>WPM</span></div>
         <div class="stat"><b id="acc">100%</b><span>precisão</span></div>
-        <div class="stat"><b id="ln">0/0</b><span>linha</span></div>
+        <div class="stat"><b id="ln">0/0</b><span>frase</span></div>
       </div>
       <div class="opts">
         <label><input type="checkbox" id="lax" checked> Ignorar maiúsculas e acentos</label>
@@ -98,14 +73,13 @@ dialog input[type=email],dialog input[type=password]{width:100%;padding:10px 14p
       <button type="button" id="skip" class="skip">Pular frase (Enter)</button>
     </aside>
   </div>
-  <section class="typing" id="box" aria-label="Área de digitação">
+  <section class="card typing" id="box" aria-label="Área de digitação">
     <div class="row past" id="p"></div>
     <div class="row now" id="n"><span class="hint">Cole um link acima para começar. O vídeo toca uma frase por vez e só avança quando você digitar a frase certa.</span></div>
     <div class="tr" id="tr"></div>
     <div class="row next" id="x1"></div><div class="row next" id="x2"></div>
     <div class="hint" style="margin-top:14px;font-size:14px">Dois cliques numa palavra a salva no seu vocabulário · Enter pula a frase</div>
   </section>
-  <dialog id="prof"><div class="phead"><b id="ptitle">Conta</b><button type="button" id="pclose" aria-label="Fechar">×</button></div><div id="pbody"></div></dialog>
   <div class="toast" id="toast" role="status"></div>
   <input id="cap" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Digite aqui">
 </main>
@@ -239,7 +213,7 @@ $('f').addEventListener('submit', async e => {
 });
 
 $('sub').onchange = () => { $('fname').textContent = $('sub').files[0]?.name || 'Legenda .srt/.vtt (opcional)'; };
-$('sub2').onchange = () => { $('fname2').textContent = $('sub2').files[0]?.name || 'Tradução em português .srt/.vtt (opcional)'; };
+$('sub2').onchange = () => { $('fname2').textContent = $('sub2').files[0]?.name || 'Tradução em português (opcional)'; };
 $('rate').onchange = () => player && player.setPlaybackRate(+$('rate').value);
 $('box').onclick = () => $('cap').focus();
 
@@ -365,6 +339,13 @@ setInterval(() => {
   if (now - seekAt > 700 && (t >= l.end - 0.05 || t < l.start - 1)) seek(l.start);
   if (started && player.getPlayerState() === 1) { activeMs += Math.min(dt, 500); stats(); }
 }, 60);
+
+const qs = new URLSearchParams(location.search);
+if (qs.get('v')) {
+  $('url').value = 'https://youtu.be/' + qs.get('v');
+  const lg = qs.get('lang'); if (lg && [...$('lang').options].some(o => o.value === lg)) $('lang').value = lg;
+  setTimeout(() => $('f').requestSubmit(), 300);
+}
 </script>
 </body>
 </html>
