@@ -21,6 +21,23 @@ button.go{background:var(--blue);border-color:var(--blue);color:#fff;font-weight
 main{max-width:1000px;margin:0 auto;padding:24px}
 .file{padding:10px 14px;border:1px dashed var(--line);border-radius:8px;background:var(--panel);cursor:pointer;font-size:14px;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .file:hover{border-color:var(--blue)}
+.acct{font-weight:700}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:8px;opacity:0;pointer-events:none;transition:.2s;z-index:9;max-width:90vw}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.skip{margin-top:4px;width:100%;font-size:14px;cursor:pointer}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:20px 24px;width:min(560px,94vw);max-height:86vh;overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.phead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.phead button{padding:4px 12px;font-size:20px;line-height:1}
+dialog input[type=email],dialog input[type=password]{width:100%;padding:10px 14px;margin:0 0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.btns button,.tabs button{cursor:pointer}
+.tabs{display:flex;gap:8px;margin:8px 0 12px}
+.tabs button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.item{border-top:1px solid var(--line);padding:10px 0;display:flex;gap:12px;justify-content:space-between;align-items:flex-start}
+.item small{display:block;color:var(--mute);font-size:13px}
+.item button{padding:4px 12px;font-size:14px;white-space:nowrap}
+.perr{color:var(--bad);min-height:1.4em;margin:6px 0 0;font-size:14px}
 .stage{display:grid;grid-template-columns:1fr 220px;gap:24px;align-items:start}
 @media(max-width:760px){.stage{grid-template-columns:1fr}}
 .video{aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden}
@@ -57,6 +74,7 @@ main{max-width:1000px;margin:0 auto;padding:24px}
     <label class="file" title="Opcional: use sua própria legenda em vez de buscar no YouTube"><span id="fname">Legenda .srt/.vtt (opcional)</span><input type="file" id="sub" accept=".srt,.vtt,.txt" hidden></label>
     <label class="file" title="Opcional: legenda em português para mostrar como tradução (alinhada pelos tempos)"><span id="fname2">Tradução em português .srt/.vtt (opcional)</span><input type="file" id="sub2" accept=".srt,.vtt,.txt" hidden></label>
     <button class="go">Carregar</button>
+    <button type="button" id="acct" class="acct">Entrar</button>
   </form>
 </header>
 <main>
@@ -72,10 +90,12 @@ main{max-width:1000px;margin:0 auto;padding:24px}
       <div class="opts">
         <label><input type="checkbox" id="lax" checked> Ignorar maiúsculas e acentos</label>
         <label><input type="checkbox" id="trc" checked> Mostrar tradução em português</label>
+        <label><input type="checkbox" id="snd" checked> Som do teclado</label>
         <label>Velocidade
           <select id="rate"><option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1" selected>1×</option></select>
         </label>
       </div>
+      <button type="button" id="skip" class="skip">Pular frase (Enter)</button>
     </aside>
   </div>
   <section class="typing" id="box" aria-label="Área de digitação">
@@ -83,16 +103,42 @@ main{max-width:1000px;margin:0 auto;padding:24px}
     <div class="row now" id="n"><span class="hint">Cole um link acima para começar. O vídeo toca uma frase por vez e só avança quando você digitar a frase certa.</span></div>
     <div class="tr" id="tr"></div>
     <div class="row next" id="x1"></div><div class="row next" id="x2"></div>
+    <div class="hint" style="margin-top:14px;font-size:14px">Dois cliques numa palavra a salva no seu vocabulário · Enter pula a frase</div>
   </section>
+  <dialog id="prof"><div class="phead"><b id="ptitle">Conta</b><button type="button" id="pclose" aria-label="Fechar">×</button></div><div id="pbody"></div></dialog>
+  <div class="toast" id="toast" role="status"></div>
   <input id="cap" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Digite aqui">
 </main>
+<script type="module" src="account.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-let srcLang = 'it', player, lines = [], idx = -1, good = 0, bad = 0, activeMs = 0, started = false, prevLen = 0, lastTick = 0, seekAt = 0, finished = false;
+let curId = '', actx, lastSel = '', srcLang = 'it', player, lines = [], idx = -1, good = 0, bad = 0, activeMs = 0, started = false, prevLen = 0, lastTick = 0, seekAt = 0, finished = false;
 
 const lax = () => $('lax').checked;
 const norm = c => lax() ? c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase() : c;
 const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function toast(m) {
+  const t = $('toast'); t.textContent = m; t.classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2800);
+}
+window.toast = toast;
+
+// Som de teclado sintetizado (sem arquivos de áudio)
+function tick(kind) {
+  if (!$('snd').checked) return;
+  try {
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    const len = (actx.sampleRate * 0.045) | 0, buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
+    const s = actx.createBufferSource(); s.buffer = buf;
+    const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.1;
+    f.frequency.value = kind === 'err' ? 320 : kind === 'back' ? 900 : 1700 + Math.random() * 700;
+    const g = actx.createGain(); g.gain.value = kind === 'err' ? 0.5 : 0.7;
+    s.connect(f).connect(g).connect(actx.destination); s.start();
+  } catch {}
+}
+
 const say = t => $('msg').textContent = t;
 
 function videoId(u) {
@@ -177,11 +223,18 @@ $('f').addEventListener('submit', async e => {
   } catch (err) { return say(err.message || 'Não foi possível carregar as legendas.'); }
   say('');
   await apiReady;
-  good = bad = activeMs = 0; started = false; finished = false;
-  if (player) { player.loadVideoById({ videoId: id, startSeconds: lines[0].start }); setLine(0, false); }
+  curId = id; good = bad = activeMs = 0; started = false; finished = false;
+  let start = 0;
+  const prog = await window.TA?.loadProgress(id);        // progresso salvo na conta (se logado)
+  if (prog && !prog.done && prog.t != null) {
+    start = Math.max(0, lines.findLastIndex(l => l.start <= prog.t));
+    good = prog.good || 0; bad = prog.bad || 0; activeMs = prog.activeMs || 0; started = activeMs > 0;
+    toast(`Continuando da frase ${start + 1} de ${lines.length}`);
+  }
+  if (player) { player.loadVideoById({ videoId: id, startSeconds: lines[start].start }); setLine(start, false); }
   else player = new YT.Player('player', { videoId: id, width: '100%', height: '100%',
     playerVars: { playsinline: 1, cc_load_policy: 0, rel: 0 },
-    events: { onReady: () => { player.setPlaybackRate(+$('rate').value); setLine(0, true); } } });
+    events: { onReady: () => { player.setPlaybackRate(+$('rate').value); setLine(start, true); } } });
   $('cap').focus();
 });
 
@@ -190,12 +243,38 @@ $('sub2').onchange = () => { $('fname2').textContent = $('sub2').files[0]?.name 
 $('rate').onchange = () => player && player.setPlaybackRate(+$('rate').value);
 $('box').onclick = () => $('cap').focus();
 
+function saveProg(now) {
+  if (!curId || !window.TA || !lines.length) return;
+  window.TA.saveProgress(curId, { t: lines[idx]?.start ?? 0, idx, total: lines.length, good, bad, activeMs, done: finished,
+    lang: $('lang').value || srcLang || '', title: (player && player.getVideoData && player.getVideoData().title) || '' }, now);
+}
+
+// Dois cliques numa palavra do texto original salvam a palavra no vocabulário
+$('box').addEventListener('mouseup', () => { lastSel = getSelection().toString().trim(); });
+$('box').addEventListener('dblclick', async e => {
+  const row = e.target.closest('.row, .tr'); if (!row) return;
+  const word = lastSel.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  if (!word || word.length > 40) return;
+  if (row.id === 'tr') return toast('Dê dois cliques numa palavra do texto original para salvá-la.');
+  if (!window.TA?.enabled) return toast('Configure o Firebase para salvar palavras (veja o README).');
+  if (!window.TA.user) return toast('Entre na sua conta para salvar palavras.');
+  const s = lines[{ p: idx - 1, n: idx, x1: idx + 1, x2: idx + 2 }[row.id]];
+  let tr = '';
+  if (srcLang && srcLang !== 'pt' && !trLimited) {
+    try { const j = await (await fetch(`/api/translate?from=${srcLang}&q=${encodeURIComponent(word)}`)).json(); tr = j.limit ? '' : j.text; } catch {}
+  }
+  try {
+    await window.TA.saveWord({ word, tr, context: s?.text || '', contextTr: s?.pt || trCache[s?.text] || '', lang: srcLang, videoId: curId });
+    toast(`“${word}” salva${tr ? ' — ' + tr : ''}`);
+  } catch { toast('Não foi possível salvar a palavra.'); }
+});
+
 function seek(t) { player.seekTo(t, true); player.playVideo(); seekAt = performance.now(); }
 
 function setLine(i, doSeek) {
   idx = i; $('cap').value = ''; prevLen = 0; seekAt = performance.now();
   if (doSeek) seek(lines[i].start);
-  render(); stats(); showTr();
+  render(); stats(); showTr(); saveProg();
 }
 
 const trCache = {};
@@ -243,10 +322,12 @@ $('cap').addEventListener('input', () => {
   const cur = lines[idx]; if (!cur || finished) return;
   let v = $('cap').value;
   if (v.length > cur.text.length) v = $('cap').value = v.slice(0, cur.text.length);
+  let wrong = false;
   for (let i = prevLen; i < v.length; i++) {           // só conta caracteres novos
     started = true;
-    norm(v[i]) === norm(cur.text[i]) ? good++ : bad++;
+    if (norm(v[i]) === norm(cur.text[i])) good++; else { bad++; wrong = true; }
   }
+  tick(v.length < prevLen ? 'back' : wrong ? 'err' : 'key');
   prevLen = v.length;
   render(); stats();
   // frase completa e correta: vai para a próxima
@@ -256,9 +337,16 @@ $('cap').addEventListener('input', () => {
   }
 });
 
+function skip() { if (!finished && lines[idx]) next(); }
+$('skip').onclick = () => { skip(); $('cap').focus(); };
+$('cap').addEventListener('keydown', e => {
+  if (actx && actx.state === 'suspended') actx.resume();
+  if (e.key === 'Enter') { e.preventDefault(); skip(); }
+});
+
 function next() {
   if (idx + 1 < lines.length) return setLine(idx + 1, true);
-  finished = true; player.pauseVideo(); stats();
+  finished = true; player.pauseVideo(); stats(); saveProg(true);
   $('n').innerHTML = `<span class="hint">Vídeo concluído! ${$('wpm').textContent} palavras por minuto, ${$('acc').textContent} de precisão. Cole outro link para continuar.</span>`;
 }
 
