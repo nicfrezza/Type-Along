@@ -19,6 +19,8 @@ select,button{font:inherit;padding:10px 16px;border-radius:8px;border:1px solid 
 button.go{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700;cursor:pointer}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 main{max-width:1000px;margin:0 auto;padding:24px}
+.file{padding:10px 14px;border:1px dashed var(--line);border-radius:8px;background:var(--panel);cursor:pointer;font-size:14px;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file:hover{border-color:var(--blue)}
 .stage{display:grid;grid-template-columns:1fr 220px;gap:24px;align-items:start}
 @media(max-width:760px){.stage{grid-template-columns:1fr}}
 .video{aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden}
@@ -52,6 +54,7 @@ main{max-width:1000px;margin:0 auto;padding:24px}
       <option value="">Idioma original</option><option value="pt">Português</option>
       <option value="it">Italiano</option><option value="en">Inglês</option><option value="es">Espanhol</option>
     </select>
+    <label class="file" title="Opcional: use sua própria legenda em vez de buscar no YouTube"><span id="fname">Legenda .srt/.vtt (opcional)</span><input type="file" id="sub" accept=".srt,.vtt,.txt" hidden></label>
     <button class="go">Carregar</button>
   </form>
 </header>
@@ -101,6 +104,26 @@ function videoId(u) {
   } catch { return null; }
 }
 
+// Lê arquivos .srt / .vtt e devolve trechos {start, dur, text}
+function parseCues(text) {
+  const ts = s => { const m = s.trim().match(/(?:(\d+):)?(\d+):(\d+)[.,](\d+)/); return m ? (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]) + (+('0.' + m[4])) : NaN; };
+  const cues = [];
+  for (const b of text.replace(/\r/g, '').replace(/^\uFEFF/, '').split(/\n{2,}/)) {
+    const ls = b.split('\n'), i = ls.findIndex(l => l.includes('-->'));
+    if (i < 0) continue;
+    const [a, c] = ls[i].split('-->'), s = ts(a), e = ts(c);
+    const t = ls.slice(i + 1).join(' ').replace(/<[^>]+>/g, '').replace(/\{[^}]*\}/g, '')
+      .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
+    if (!t || isNaN(s) || isNaN(e) || /^\[.*\]$/.test(t)) continue;
+    const p = cues[cues.length - 1];                  // remove repetições das legendas automáticas
+    if (p && (t === p.text || p.text.endsWith(t))) { p.dur = Math.max(p.dur, e - p.start); continue; }
+    if (p && t.startsWith(p.text)) { p.text = t; p.dur = Math.max(p.dur, e - p.start); continue; }
+    cues.push({ start: s, dur: Math.max(e - s, 0.5), text: t });
+  }
+  return cues;
+}
+
 // Junta os trechos de legenda em frases (pontuação, tamanho máximo ou pausa longa)
 function toSentences(cues) {
   const out = []; let buf = null;
@@ -127,11 +150,18 @@ $('f').addEventListener('submit', async e => {
   if (!id) return say('Link inválido. Use um endereço como youtube.com/watch?v=… ou youtu.be/…');
   say('Buscando legendas…');
   try {
-    const r = await fetch(`/api/captions?v=${id}&lang=${$('lang').value}`);
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.error + (d.detail ? ' Detalhe: ' + d.detail : ''));
+    const f = $('sub').files[0];
+    let d;
+    if (f) {
+      d = { lang: null, lines: parseCues(await f.text()), tr: null };
+      if (!d.lines.length) throw new Error('Não consegui ler esse arquivo. Use uma legenda .srt ou .vtt com os tempos.');
+    } else {
+      const r = await fetch(`/api/captions?v=${id}&lang=${$('lang').value}`);
+      d = await r.json();
+      if (!r.ok) throw new Error(d.error + (d.detail ? ' Detalhe: ' + d.detail : '') + ' Você pode enviar sua própria legenda .srt/.vtt pelo botão ao lado.');
+    }
     lines = toSentences(d.lines);
-    srcLang = (d.lang || $('lang').value || 'it').slice(0, 2);
+    srcLang = f ? ($('lang').value || '').slice(0, 2) : (d.lang || $('lang').value || 'it').slice(0, 2);
     if (d.tr) {   // junta as legendas em português que caem dentro de cada frase
       lines.forEach(l => {
         l.pt = d.tr.filter(c => c.start >= l.start - 0.3 && c.start < l.end).map(c => c.text).join(' ') || '';
@@ -149,6 +179,7 @@ $('f').addEventListener('submit', async e => {
   $('cap').focus();
 });
 
+$('sub').onchange = () => { $('fname').textContent = $('sub').files[0]?.name || 'Legenda .srt/.vtt (opcional)'; };
 $('rate').onchange = () => player && player.setPlaybackRate(+$('rate').value);
 $('box').onclick = () => $('cap').focus();
 
@@ -164,7 +195,7 @@ const trCache = {};
 async function showTr() {
   const box = $('tr'), l = lines[idx];
   box.textContent = '';
-  if (!l || !$('trc').checked || srcLang === 'pt') return;
+  if (!l || !$('trc').checked || !srcLang || srcLang === 'pt') return;
   if (l.pt) return void (box.textContent = l.pt);
   if (trCache[l.text]) box.textContent = trCache[l.text];
   for (const i of [idx, idx + 1]) {                    // traduz a atual e adianta a próxima
