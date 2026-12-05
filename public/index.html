@@ -55,6 +55,7 @@ main{max-width:1000px;margin:0 auto;padding:24px}
       <option value="it">Italiano</option><option value="en">Inglês</option><option value="es">Espanhol</option>
     </select>
     <label class="file" title="Opcional: use sua própria legenda em vez de buscar no YouTube"><span id="fname">Legenda .srt/.vtt (opcional)</span><input type="file" id="sub" accept=".srt,.vtt,.txt" hidden></label>
+    <label class="file" title="Opcional: legenda em português para mostrar como tradução (alinhada pelos tempos)"><span id="fname2">Tradução em português .srt/.vtt (opcional)</span><input type="file" id="sub2" accept=".srt,.vtt,.txt" hidden></label>
     <button class="go">Carregar</button>
   </form>
 </header>
@@ -160,6 +161,11 @@ $('f').addEventListener('submit', async e => {
       d = await r.json();
       if (!r.ok) throw new Error(d.error + (d.detail ? ' Detalhe: ' + d.detail : '') + ' Você pode enviar sua própria legenda .srt/.vtt pelo botão ao lado.');
     }
+    const f2 = $('sub2').files[0];
+    if (f2) {
+      d.tr = parseCues(await f2.text());
+      if (!d.tr.length) throw new Error('Não consegui ler a legenda em português. Use um arquivo .srt ou .vtt com os tempos.');
+    }
     lines = toSentences(d.lines);
     srcLang = f ? ($('lang').value || '').slice(0, 2) : (d.lang || $('lang').value || 'it').slice(0, 2);
     if (d.tr) {   // junta as legendas em português que caem dentro de cada frase
@@ -180,6 +186,7 @@ $('f').addEventListener('submit', async e => {
 });
 
 $('sub').onchange = () => { $('fname').textContent = $('sub').files[0]?.name || 'Legenda .srt/.vtt (opcional)'; };
+$('sub2').onchange = () => { $('fname2').textContent = $('sub2').files[0]?.name || 'Tradução em português .srt/.vtt (opcional)'; };
 $('rate').onchange = () => player && player.setPlaybackRate(+$('rate').value);
 $('box').onclick = () => $('cap').focus();
 
@@ -192,18 +199,24 @@ function setLine(i, doSeek) {
 }
 
 const trCache = {};
+let trLimited = false;
+const LIMIT_MSG = 'Limite diário da tradução automática atingido. Volta amanhã (ou use legenda em português).';
 async function showTr() {
   const box = $('tr'), l = lines[idx];
   box.textContent = '';
-  if (!l || !$('trc').checked || !srcLang || srcLang === 'pt') return;
+  if (!l || !$('trc').checked) return;
   if (l.pt) return void (box.textContent = l.pt);
+  if (!srcLang || srcLang === 'pt') return;
   if (trCache[l.text]) box.textContent = trCache[l.text];
+  if (trLimited) return void (box.textContent = trCache[l.text] || LIMIT_MSG);
   for (const i of [idx, idx + 1]) {                    // traduz a atual e adianta a próxima
     const s = lines[i]; if (!s || s.pt || trCache[s.text] !== undefined) continue;
     trCache[s.text] = '';
     try {
       const r = await fetch(`/api/translate?from=${srcLang}&q=${encodeURIComponent(s.text)}`);
-      trCache[s.text] = (await r.json()).text;
+      const j = await r.json();
+      if (j.limit) { trLimited = true; delete trCache[s.text]; if (i === idx) box.textContent = LIMIT_MSG; return; }
+      trCache[s.text] = j.text;
     } catch { delete trCache[s.text]; }
     if (i === idx && lines[idx] === l) box.textContent = trCache[s.text] || '';
   }
