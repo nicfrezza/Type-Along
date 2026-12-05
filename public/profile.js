@@ -83,7 +83,7 @@ async function render() {
     [prog, words] = await Promise.all([TA.listProgress(), TA.listWords()]);
     titles = Object.fromEntries(prog.map(p => [p.id, p.title]));
     dash();
-  } catch { app.innerHTML = '<div class="card empty">Não foi possível carregar seus dados.<br>Confira as regras do Firestore (README).</div>'; }
+  } catch (ex) { app.innerHTML = `<div class="card empty">Não foi possível carregar seus dados (${esc(ex.code || ex.message)}).<br>Confira se as regras do Firestore foram publicadas (README).</div>`; }
 }
 
 app.addEventListener('submit', async e => {
