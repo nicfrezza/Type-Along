@@ -240,7 +240,7 @@ $('box').addEventListener('dblclick', async e => {
   try {
     await window.TA.saveWord({ word, tr, context: s?.text || '', contextTr: s?.pt || trCache[s?.text] || '', lang: srcLang, videoId: curId });
     toast(`“${word}” salva${tr ? ' — ' + tr : ''}`);
-  } catch { toast('Não foi possível salvar a palavra.'); }
+  } catch (e) { toast('Não foi possível salvar a palavra: ' + (e.code || e.message)); }
 });
 
 function seek(t) { player.seekTo(t, true); player.playVideo(); seekAt = performance.now(); }
