@@ -54,14 +54,22 @@ else {
   TA.listWords = async () => user ? arr(await F.getDocs(F.query(col('words'), F.orderBy('createdAt', 'desc')))) : [];
   TA.deleteWord = id => F.deleteDoc(F.doc(db, 'users', user.uid, 'words', id));
 
-  let pend = null, timer = null;
+  let pend = null, timer = null, warned = false, okShown = false;
+  const note = m => window.toast?.(m);
   const flush = async () => {
     if (!pend || !user) return;
     const { id, data } = pend; pend = null;
-    try { await F.setDoc(F.doc(db, 'users', user.uid, 'progress', id), { ...data, updatedAt: F.serverTimestamp() }, { merge: true }); }
-    catch (e) { console.warn('progresso não salvo', e); }
+    try {
+      await F.setDoc(F.doc(db, 'users', user.uid, 'progress', id), { ...data, updatedAt: F.serverTimestamp() }, { merge: true });
+      if (!okShown) { okShown = true; note('Progresso salvo na sua conta ✓'); }
+    } catch (e) {
+      console.warn('progresso não salvo', e);
+      if (!warned) { warned = true; note('Não foi possível salvar o progresso: ' + (e.code || e.message)); }
+    }
   };
-  TA.saveProgress = (id, data, now) => { if (!user) return; pend = { id, data }; clearTimeout(timer); timer = setTimeout(flush, now ? 0 : 1500); };
+  TA.saveProgress = (id, data, now) => {
+    if (!user) { if (!warned) { warned = true; note('Entre na sua conta para salvar o progresso e as palavras.'); } return; }
+    pend = { id, data }; clearTimeout(timer); timer = setTimeout(flush, now ? 0 : 1500); };
   addEventListener('pagehide', flush);
 
   TA.saveWord = w => F.setDoc(F.doc(db, 'users', user.uid, 'words', encodeURIComponent(w.word.toLowerCase()).slice(0, 200)),
